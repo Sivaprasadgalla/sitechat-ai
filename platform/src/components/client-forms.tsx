@@ -3,6 +3,7 @@ import { Check, Copy } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useId, useState, useTransition } from "react";
 import { createClient, deleteClient, replaceLicense, setClientActive, updateClient, type FormState } from "@/app/(admin)/actions";
+import { PasswordInput } from "./password-input";
 
 export type ClientValues = {
   id: string; name: string; contactEmail: string; domains: string; monthlyLimit: number; perMinuteLimit: number;
@@ -17,6 +18,8 @@ export function Field({ name, label, hint, error, children, ...input }: FieldPro
       <label htmlFor={id} className="mb-1.5 block text-sm font-medium">{label}</label>
       {children ? (
         <select id={id} name={name} defaultValue={input.defaultValue} aria-invalid={Boolean(error)} className="field">{children}</select>
+      ) : input.type === "password" ? (
+        <PasswordInput id={id} name={name} label={label} aria-invalid={Boolean(error)} aria-describedby={`${id}-note`} {...input} />
       ) : (
         <input id={id} name={name} aria-invalid={Boolean(error)} aria-describedby={`${id}-note`} className="field" {...input} />
       )}
