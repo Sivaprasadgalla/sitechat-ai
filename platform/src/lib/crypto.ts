@@ -62,3 +62,15 @@ export function readTurn(turn: string, clientId: string): string | null {
   if (owner !== clientId || Number(expires) < Date.now()) return null;
   return nonce;
 }
+
+/** WordPress keeps update details for up to a day, so the link has to outlive that. */
+export function createDownload(clientId: string, ttlMs = 3 * 86_400_000) {
+  const payload = `download.${clientId}.${Date.now() + ttlMs}`;
+  return `${payload}.${sign(payload)}`;
+}
+
+export function validDownload(pass: string) {
+  const [kind, clientId, expires, signature, ...rest] = pass.split(".");
+  if (kind !== "download" || !clientId || !expires || !signature || rest.length) return false;
+  return safeEqual(Buffer.from(sign(`${kind}.${clientId}.${expires}`)), Buffer.from(signature)) && Number(expires) > Date.now();
+}

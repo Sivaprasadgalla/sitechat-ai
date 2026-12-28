@@ -15,8 +15,54 @@ export const sessions = pgTable("sessions", {
   expiresAt: at("expires_at").notNull(),
 });
 
+/** What the public pricing page offers. Limits are copied to each website when a plan is applied. */
+export const plans = pgTable("plans", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  tagline: text("tagline").notNull().default(""),
+  /** Rupees a month. 0 is free, null means "ask us". */
+  priceInr: integer("price_inr"),
+  monthlyQuestions: integer("monthly_questions").notNull(),
+  perMinuteLimit: integer("per_minute_limit").notNull().default(10),
+  maxSites: integer("max_sites").notNull(),
+  visible: boolean("visible").notNull().default(true),
+  sort: integer("sort").notNull().default(0),
+});
+
+/** People who sign up on the public site and use the client portal. */
+export const accounts = pgTable("accounts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  planId: text("plan_id").notNull().default("free").references(() => plans.id),
+  requestedPlanId: text("requested_plan_id").references(() => plans.id),
+  requestedAt: at("requested_at"),
+  emailVerifiedAt: at("email_verified_at"),
+  active: boolean("active").notNull().default(true),
+  createdAt: at("created_at").notNull().defaultNow(),
+});
+
+export const accountSessions = pgTable("account_sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  accountId: uuid("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+  expiresAt: at("expires_at").notNull(),
+});
+
+/** Single-use links for confirming an email address or setting a new password. */
+export const accountTokens = pgTable("account_tokens", {
+  tokenHash: text("token_hash").primaryKey(),
+  accountId: uuid("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+  kind: text("kind").$type<"verify" | "reset">().notNull(),
+  expiresAt: at("expires_at").notNull(),
+});
+
 export const clients = pgTable("clients", {
   id: uuid("id").primaryKey().defaultRandom(),
+  /** Set for websites added in the client portal. Empty for clients an admin added. */
+  accountId: uuid("account_id").references(() => accounts.id, { onDelete: "cascade" }),
+  /** A website removed in the portal. Kept so that its month's usage still counts. */
+  removedAt: at("removed_at"),
   name: text("name").notNull(),
   contactEmail: text("contact_email"),
   domains: text("domains").array().notNull(),
@@ -87,4 +133,6 @@ export const auditLog = pgTable(
 );
 
 export type Client = typeof clients.$inferSelect;
+export type Plan = typeof plans.$inferSelect;
+export type Account = typeof accounts.$inferSelect;
 export type Admin = typeof admins.$inferSelect;

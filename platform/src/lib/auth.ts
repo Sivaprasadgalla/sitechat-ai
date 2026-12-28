@@ -27,7 +27,7 @@ export const currentAdmin = cache(async () => {
 
 /** Every admin page and every admin action calls this first. */
 export async function requireAdmin() {
-  return (await currentAdmin()) ?? redirect("/login");
+  return (await currentAdmin()) ?? redirect("/admin/login");
 }
 
 let decoy: Promise<string> | undefined;

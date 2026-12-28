@@ -19,6 +19,13 @@ export function availableModels() {
   return models.filter((m) => /^[a-z0-9.-]+$/.test(m));
 }
 
+/** Daily calls allowed on the shared key, and the part of it that free accounts may use. */
+export function dailyCaps() {
+  const number = (value: string | undefined, fallback: number) => (value?.trim() && Number.isFinite(Number(value)) ? Number(value) : fallback);
+  const total = number(process.env.DAILY_AI_REQUEST_LIMIT, 400);
+  return { total, free: Math.min(total, number(process.env.FREE_DAILY_AI_REQUEST_LIMIT, Math.floor(total / 2))) };
+}
+
 const responseSchema = z.object({
   candidates: z
     .array(
@@ -39,7 +46,7 @@ const responseSchema = z.object({
 });
 
 type Request<T extends z.ZodType> = {
-  client: Pick<Client, "model" | "geminiKeyEncrypted">;
+  client: Pick<Client, "model" | "geminiKeyEncrypted"> & { free?: boolean };
   system: string;
   prompt: string;
   schema: T;
@@ -68,8 +75,9 @@ export async function generate<T extends z.ZodType>(request: Request<T>): Promis
   let busy = false;
   for (const model of models) {
     if (!ownKey) {
-      const cap = Number(process.env.DAILY_AI_REQUEST_LIMIT ?? 400);
-      if (!(await hit("shared-ai", Number.isFinite(cap) ? cap : 400, 86_400)).ok)
+      const { total, free } = dailyCaps();
+      // Free sign-ups have their own smaller pool, so they can't use up what paying clients need.
+      if ((request.client.free && !(await hit("free-ai", free, 86_400)).ok) || !(await hit("shared-ai", total, 86_400)).ok)
         throw new AiError("ai_daily_limit", "The shared daily AI limit is used up.", calls);
     }
     calls++;

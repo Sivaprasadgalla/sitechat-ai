@@ -17,7 +17,11 @@ const csp = [
 const config: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["@electric-sql/pglite"],
-  outputFileTracingIncludes: { "/**": ["./drizzle/**/*"] },
+  outputFileTracingIncludes: { "/**": ["./drizzle/**/*"], "/downloads/**": ["./files/**/*"] },
+  // The admin panel used to live at the top of the site.
+  async redirects() {
+    return ["/clients", "/clients/:path*", "/activity", "/settings"].map((source) => ({ source, destination: `/admin${source}`, permanent: false }));
+  },
   async headers() {
     return [
       {

@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import { getDb } from "@/db";
-import { clients, type Client } from "@/db/schema";
+import { accounts, clients, plans, type Client } from "@/db/schema";
 import { sha256 } from "./crypto";
 import { normalizeDomain } from "./domains";
 import { AiError } from "./gemini";
@@ -18,21 +18,29 @@ export class ApiError extends Error {
 export const clientIp = (headers: Headers) => headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
 
 /** Finds the client for a licence key and checks that it may be used from this site. */
-export async function authenticate(request: Request): Promise<Client> {
+export async function authenticate(request: Request): Promise<Client & { free: boolean }> {
   const key = request.headers.get("authorization")?.match(/^Bearer (sc_[\w-]{20,100})$/)?.[1];
   const db = await getDb();
-  const [client] = key ? await db.select().from(clients).where(eq(clients.licenseHash, sha256(key))) : [];
-  if (!client) {
+  const [row] = key
+    ? await db
+        .select({ client: clients, accountActive: accounts.active, price: plans.priceInr })
+        .from(clients)
+        .leftJoin(accounts, eq(accounts.id, clients.accountId))
+        .leftJoin(plans, eq(plans.id, accounts.planId))
+        .where(eq(clients.licenseHash, sha256(key)))
+    : [];
+  if (!row) {
     const guard = await hit(`bad-key:${sha256(clientIp(request.headers))}`, 60, 60);
     if (!guard.ok) throw new ApiError(429, "rate_limited", "Too many attempts. Try again shortly.", guard.retryAfter);
     throw new ApiError(401, "invalid_license", "This licence key is not valid.");
   }
-  if (!client.active) throw new ApiError(403, "suspended", "This licence is suspended.");
+  const { client } = row;
+  if (!client.active || row.accountActive === false) throw new ApiError(403, "suspended", "This licence is suspended.");
   if (client.expiresAt && client.expiresAt < new Date()) throw new ApiError(403, "expired", "This licence has expired.");
   const domain = normalizeDomain(request.headers.get("x-sitechat-site") ?? "");
   if (!domain || !client.domains.includes(domain))
     throw new ApiError(403, "domain_mismatch", `This licence is not registered for ${domain ?? "this site"}.`);
-  return client;
+  return { ...client, free: row.price === 0 };
 }
 
 export async function readJson<T extends z.ZodType>(request: Request, schema: T): Promise<z.infer<T>> {

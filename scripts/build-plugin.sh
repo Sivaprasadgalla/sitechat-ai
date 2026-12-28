@@ -14,5 +14,5 @@ cp -R "$src" dist/sitechat-ai
 sed -i.bak "s#http://localhost:3100#$url#" dist/sitechat-ai/sitechat-ai.php && rm dist/sitechat-ai/sitechat-ai.php.bak
 rm -f dist/sitechat-ai.zip
 (cd dist && zip -qr -X sitechat-ai.zip sitechat-ai)
-mkdir -p platform/public/downloads && cp dist/sitechat-ai.zip platform/public/downloads/sitechat-ai.zip
+mkdir -p platform/files && cp dist/sitechat-ai.zip platform/files/sitechat-ai.zip
 echo "Built SiteChat AI $version for $url"

@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { changePassword } from "@/app/(admin)/actions";
+import { changePassword } from "@/app/admin/(panel)/actions";
 import { Field } from "./client-forms";
 
 export function PasswordForm() {

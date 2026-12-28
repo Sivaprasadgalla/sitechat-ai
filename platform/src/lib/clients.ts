@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import { getDb } from "@/db";
 import { clients, usageDaily, usageMonthly, type Client } from "@/db/schema";
@@ -34,6 +34,7 @@ export async function listClients() {
     .select({ client: clients, used: sql<number>`coalesce(${usageMonthly.questions}, 0)`.mapWith(Number) })
     .from(clients)
     .leftJoin(usageMonthly, and(eq(usageMonthly.clientId, clients.id), eq(usageMonthly.month, monthKey())))
+    .where(isNull(clients.removedAt))
     .orderBy(asc(clients.name));
   return rows.map(({ client, used }) => ({ ...client, used, state: clientState(client) }));
 }

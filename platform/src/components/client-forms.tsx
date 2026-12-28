@@ -2,8 +2,10 @@
 import { Check, Copy } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useId, useState, useTransition } from "react";
-import { createClient, deleteClient, replaceLicense, setClientActive, updateClient, type FormState } from "@/app/(admin)/actions";
+import { createClient, deleteClient, replaceLicense, setClientActive, updateClient, type FormState } from "@/app/admin/(panel)/actions";
+import { Confirm } from "./site/confirm";
 import { PasswordInput } from "./password-input";
+import { SubmitForm } from "./submit-form";
 
 export type ClientValues = {
   id: string; name: string; contactEmail: string; domains: string; monthlyLimit: number; perMinuteLimit: number;
@@ -31,12 +33,12 @@ export function Field({ name, label, hint, error, children, ...input }: FieldPro
 export function LicenseReveal({ license, action }: { license: NonNullable<FormState["license"]>; action?: React.ReactNode }) {
   const [copied, setCopied] = useState(false);
   return (
-    <section role="status" className="card border-brand p-5">
-      <h2 className="font-medium">Licence key for {license.name}</h2>
-      <p className="mt-1 text-sm text-soft">Copy it now. Only a fingerprint is stored, so it can’t be shown again.</p>
+    <section role="status" className="dark-area pop rounded-xl bg-side p-6 text-white">
+      <h2 className="text-xl font-semibold">Licence key for {license.name}</h2>
+      <p className="mt-1 text-white/80">Copy it now. Only a fingerprint is stored, so it can’t be shown again.</p>
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <code className="min-w-0 flex-1 break-all rounded-lg bg-paper px-3 py-2.5 font-mono text-sm">{license.key}</code>
-        <button type="button" className="btn btn-main" onClick={async () => { await navigator.clipboard.writeText(license.key); setCopied(true); }}>
+        <code className="min-w-0 flex-1 break-all rounded-lg bg-white/10 px-4 py-3 font-mono text-sun">{license.key}</code>
+        <button type="button" className="btn min-h-12 bg-sun text-ink hover:bg-white" onClick={async () => { await navigator.clipboard.writeText(license.key); setCopied(true); }}>
           {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />} {copied ? "Copied" : "Copy key"}
         </button>
       </div>
@@ -51,14 +53,14 @@ export function ClientForm({ client, models }: { client?: ClientValues; models: 
   if (state.license)
     return (
       <LicenseReveal license={state.license} action={
-        <div className="mt-5 border-t border-line pt-5 text-sm">
+        <div className="mt-6 border-t border-white/20 pt-5">
           <p className="font-medium">Set up the website</p>
-          <ol className="mt-2 list-decimal space-y-1 pl-5 text-soft">
-            <li><a className="text-brand underline" href="/downloads/sitechat-ai.zip" download>Download the plugin</a> and upload it under Plugins → Add New in WordPress.</li>
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-white/85">
+            <li>Download the plugin from the client portal, then upload it under Plugins → Add New in WordPress.</li>
             <li>Open SiteChat AI → Connection and paste this key.</li>
             <li>Choose the content under SiteChat AI → Content, then turn the chat on.</li>
           </ol>
-          <Link href={`/clients/${state.license.clientId}`} className="btn btn-plain mt-4">Open client page</Link>
+          <Link href={`/admin/clients/${state.license.clientId}`} className="btn mt-5 bg-white text-ink hover:bg-sun">Open client page</Link>
         </div>
       } />
     );
@@ -81,7 +83,7 @@ export function ClientForm({ client, models }: { client?: ClientValues; models: 
         </Field>
         <div>
           <Field name="geminiKey" label="Client’s own Gemini key" type="password" autoComplete="off" error={errors.geminiKey} placeholder={client?.hasOwnKey ? "Saved. Type to replace" : ""} hint={client?.hasOwnKey ? "Stored encrypted. This client’s usage goes to their own Google account." : "Optional. Without it, usage goes to your shared key."} />
-          {client?.hasOwnKey && <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" name="removeKey" value="1" /> Remove the saved key</label>}
+          {client?.hasOwnKey && <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" className="size-5" name="removeKey" value="1" /> Remove the saved key</label>}
         </div>
       </div>
       <Field name="notes" label="Private notes" defaultValue={client?.notes} error={errors.notes} maxLength={2000} />
@@ -91,11 +93,6 @@ export function ClientForm({ client, models }: { client?: ClientValues; models: 
       </div>
     </SubmitForm>
   );
-}
-
-export function SubmitForm({ action, ...props }: { action: (form: FormData) => void } & Omit<React.ComponentProps<"form">, "action">) {
-  const [, start] = useTransition();
-  return <form {...props} onSubmit={(e) => { e.preventDefault(); const form = new FormData(e.currentTarget); start(() => action(form)); }} />;
 }
 
 export function ClientControls({ id, name, active }: { id: string; name: string; active: boolean }) {
@@ -112,25 +109,18 @@ export function ClientControls({ id, name, active }: { id: string; name: string;
           <button className="btn btn-plain" disabled={pending} onClick={() => start(() => setClientActive(id, !active))}>{active ? "Suspend" : "Reactivate"}</button>
         </Row>
         <Row title="Replace licence key" note="Use this if the key was lost or leaked. The current key stops working at once.">
-          {open === "replace" ? (
-            <form action={() => { replace(); setOpen(null); }} className="flex gap-2">
-              <button className="btn btn-main" disabled={replacing}>Replace key now</button>
-              <button type="button" className="btn btn-plain" onClick={() => setOpen(null)}>Keep current key</button>
-            </form>
-          ) : <button className="btn btn-plain" onClick={() => setOpen("replace")}>Replace key…</button>}
+          <Confirm open={open === "replace"} onOpenChange={(v) => setOpen(v ? "replace" : null)} title="Replace the licence key?" note="The current key stops working at once. The chat pauses until the new key is pasted in WordPress." cancel="Keep current key" trigger={<button className="btn btn-plain">Replace key…</button>}>
+            <form action={() => { replace(); setOpen(null); }}><button className="btn btn-main" disabled={replacing}>Replace key now</button></form>
+          </Confirm>
         </Row>
         <Row title="Delete this client" note="Removes the licence and all usage history. This can’t be undone.">
-          {open === "delete" ? (
-            <SubmitForm action={remove} className="w-full max-w-sm">
-              <label htmlFor={confirmId} className="mb-1.5 block text-sm">Type <b>{name}</b> to confirm</label>
-              <input id={confirmId} name="confirm" autoComplete="off" className="field" />
-              {removal.error && <p role="alert" className="mt-1 text-sm text-bad">{removal.error}</p>}
-              <div className="mt-3 flex gap-2">
-                <button className="btn btn-bad" disabled={removing}>Delete client</button>
-                <button type="button" className="btn btn-plain" onClick={() => setOpen(null)}>Cancel</button>
-              </div>
+          <Confirm open={open === "delete"} onOpenChange={(v) => setOpen(v ? "delete" : null)} title={`Delete ${name}?`} note="This removes the licence and all usage history. It can’t be undone." cancel="Cancel" trigger={<button className="btn btn-plain text-bad">Delete…</button>}>
+            <SubmitForm action={remove} className="w-full space-y-4">
+              <div><label htmlFor={confirmId} className="mb-1.5 block text-sm">Type <b>{name}</b> to confirm</label><input id={confirmId} name="confirm" autoComplete="off" className="field" />
+              {removal.error && <p role="alert" className="mt-1 text-sm text-bad">{removal.error}</p>}</div>
+              <button className="btn btn-bad" disabled={removing}>Delete client</button>
             </SubmitForm>
-          ) : <button className="btn btn-plain text-bad" onClick={() => setOpen("delete")}>Delete…</button>}
+          </Confirm>
         </Row>
       </section>
     </div>
@@ -140,7 +130,7 @@ export function ClientControls({ id, name, active }: { id: string; name: string;
 function Row({ title, note, children }: { title: string; note: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 p-5">
-      <div className="max-w-md"><h3 className="text-sm font-medium">{title}</h3><p className="mt-0.5 text-sm text-soft">{note}</p></div>
+      <div className="max-w-md"><h2 className="font-medium">{title}</h2><p className="mt-0.5 text-sm text-soft">{note}</p></div>
       {children}
     </div>
   );
