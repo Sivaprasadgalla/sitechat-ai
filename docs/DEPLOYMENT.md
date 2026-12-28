@@ -22,16 +22,16 @@ It needs Node 22+, a Postgres database and HTTPS. On Vercel, set the project's r
 
 Leave `LOCAL_DATABASE` unset.
 
-Create the tables, and run this again after every update that adds a migration:
+Create the tables and your admin login. It asks for your email, `DATABASE_URL` and a password, and keeps the last two hidden:
+
+```bash
+scripts/setup-live.sh
+```
+
+Vercel updates the tables on every production deployment. On other hosts, run this after an update that adds a migration:
 
 ```bash
 cd platform && DATABASE_URL="postgres://..." pnpm db:migrate
-```
-
-Create your login. It asks for the password:
-
-```bash
-cd platform && DATABASE_URL="postgres://..." APP_SECRET="..." pnpm admin:create you@example.com
 ```
 
 `GET /api/health` returns 200 while the database is reachable. Point an uptime check at it. Turn on database backups.
