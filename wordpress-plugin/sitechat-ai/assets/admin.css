@@ -1,0 +1,24 @@
+.sitechat { max-width: 960px; }
+.sitechat h2 { margin: 28px 0 8px; }
+.sitechat-card, .sitechat-power, .sitechat-steps, .sitechat-group { background: #fff; border: 1px solid #c3c4c7; border-radius: 6px; }
+.sitechat-card { padding: 14px 18px; margin: 16px 0; }
+.sitechat-card > p:first-child { margin-top: 0; font-size: 14px; }
+.sitechat progress { width: 100%; max-width: 420px; height: 10px; accent-color: #0b6e5d; }
+.sitechat progress:not([hidden]) { display: block; margin-bottom: 12px; }
+.sitechat-power { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; padding: 20px 22px; margin-top: 16px; border-left: 4px solid #8c8f94; }
+.sitechat-power.is-on { border-left-color: #0b6e5d; }
+.sitechat-power h2 { margin: 0 0 4px; }
+.sitechat-power p { margin: 0; }
+.sitechat-steps { margin: 0; }
+.sitechat-steps li { display: flex; gap: 12px; margin: 0; padding: 14px 18px; border-bottom: 1px solid #f0f0f1; }
+.sitechat-steps li:last-child { border: 0; }
+.sitechat-steps a { font-weight: 600; }
+.sitechat-steps p { margin: 2px 0 0; }
+.sitechat .dashicons-yes-alt { color: #0b6e5d; }
+.sitechat .dashicons-marker, .sitechat .dashicons-warning { color: #996800; }
+.sitechat-ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 20px; }
+.sitechat-tick { display: flex; gap: 6px; align-items: baseline; overflow-wrap: anywhere; }
+.sitechat-tick em { color: #646970; font-style: normal; }
+.sitechat-group { padding: 6px 18px 16px; margin: 12px 0; }
+.sitechat-group legend { font-weight: 600; padding: 0 6px; }
+.sitechat .widefat td { vertical-align: top; }
