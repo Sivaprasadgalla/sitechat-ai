@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { accountSessions, accounts, admins, clients, plans, sessions } from "@/db/schema";
+import { stopPayments } from "@/lib/billing";
 import { PortalError, applyPlan, getAccount, issueToken, requestPlan } from "@/lib/accounts";
 import { appUrl } from "@/lib/email";
 import { audit, requireAdmin, signOut } from "@/lib/auth";
@@ -146,6 +147,21 @@ export async function setAccountPlan(id: string, _: FormState, form: FormData): 
   await audit(admin.email, `Changed plan to ${text(form, "plan")}`, account.email);
   revalidatePath("/admin", "layout");
   return { saved: true };
+}
+
+export async function stopAccountPayments(id: string): Promise<{ error?: string }> {
+  const admin = await requireAdmin();
+  const account = await getAccount(id);
+  if (!account) return { error: "This account no longer exists." };
+  try {
+    await stopPayments(id);
+  } catch (error) {
+    if (error instanceof PortalError) return { error: error.message };
+    throw error;
+  }
+  await audit(admin.email, "Stopped monthly payments", account.email);
+  revalidatePath("/admin", "layout");
+  return {};
 }
 
 export async function dismissRequest(id: string) {

@@ -36,12 +36,56 @@ export const accounts = pgTable("accounts", {
   email: text("email").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   planId: text("plan_id").notNull().default("free").references(() => plans.id),
+  /** The online subscription that pays for the current plan. Empty on Free and on plans an admin set. */
+  subscriptionId: text("subscription_id"),
   requestedPlanId: text("requested_plan_id").references(() => plans.id),
   requestedAt: at("requested_at"),
   emailVerifiedAt: at("email_verified_at"),
   active: boolean("active").notNull().default(true),
   createdAt: at("created_at").notNull().defaultNow(),
 });
+
+/** Razorpay's id for each plan at each price. Its plans can't be edited, so a new price makes a new one. */
+export const billingPlans = pgTable("billing_plans", {
+  id: text("id").primaryKey(),
+  razorpayPlanId: text("razorpay_plan_id").notNull(),
+});
+
+/** Monthly online payments. The id is Razorpay's. */
+export const subscriptions = pgTable(
+  "subscriptions",
+  {
+    id: text("id").primaryKey(),
+    accountId: uuid("account_id").references(() => accounts.id, { onDelete: "set null" }),
+    planId: text("plan_id").notNull().references(() => plans.id),
+    priceInr: integer("price_inr").notNull(),
+    status: text("status").notNull().default("created"),
+    paidUntil: at("paid_until"),
+    cancelAtEnd: boolean("cancel_at_end").notNull().default(false),
+    /** Razorpay's own page, where the customer can fix a failed payment. */
+    payUrl: text("pay_url"),
+    test: boolean("test").notNull(),
+    createdAt: at("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("subscriptions_account_idx").on(t.accountId)],
+);
+
+/** Kept after an account is deleted, as a record of the money received. */
+export const payments = pgTable(
+  "payments",
+  {
+    id: text("id").primaryKey(),
+    subscriptionId: text("subscription_id").notNull().references(() => subscriptions.id),
+    accountId: uuid("account_id").references(() => accounts.id, { onDelete: "set null" }),
+    email: text("email").notNull(),
+    planName: text("plan_name").notNull(),
+    amountPaise: integer("amount_paise").notNull(),
+    method: text("method"),
+    test: boolean("test").notNull(),
+    paidAt: at("paid_at").notNull(),
+  },
+  (t) => [index("payments_account_idx").on(t.accountId), index("payments_paid_idx").on(t.paidAt)],
+);
 
 export const accountSessions = pgTable("account_sessions", {
   tokenHash: text("token_hash").primaryKey(),
@@ -135,4 +179,6 @@ export const auditLog = pgTable(
 export type Client = typeof clients.$inferSelect;
 export type Plan = typeof plans.$inferSelect;
 export type Account = typeof accounts.$inferSelect;
+export type Subscription = typeof subscriptions.$inferSelect;
+export type Payment = typeof payments.$inferSelect;
 export type Admin = typeof admins.$inferSelect;

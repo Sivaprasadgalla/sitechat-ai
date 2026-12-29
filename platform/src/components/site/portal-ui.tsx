@@ -16,6 +16,7 @@ export function SiteBadge({ state }: { state: ClientState }) {
 }
 
 export function Allowance({ used, limit }: { used: number; limit: number }) {
+  if (limit === 0) return <p className="rounded-xl bg-bad-tint p-4 font-semibold text-bad">This website is over your plan’s limit, so its chat is paused. Choose a bigger plan, or remove another website.</p>;
   const percent = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 100;
   return (
     <div className="flex items-center gap-5">

@@ -7,6 +7,7 @@ import { accounts } from "@/db/schema";
 import { requireAccount, signInAccount, signOutAccount, startSession, visitorIp } from "@/lib/account-auth";
 import { PortalError, createAccount, issueToken, passwordProblem, requestPlan, resetPassword } from "@/lib/accounts";
 import { audit } from "@/lib/auth";
+import { canPayOnline } from "@/lib/billing";
 import { emailReady, sendResetLink, sendVerifyLink } from "@/lib/email";
 import { hit } from "@/lib/limits";
 import { getPlan } from "@/lib/plans";
@@ -29,17 +30,18 @@ export async function register(_: AuthState, form: FormData): Promise<AuthState>
   const limits = await Promise.all([hit(`register:${await visitorIp()}`, 5, 3600), hit("register-all", 200, 86_400)]);
   if (limits.some((l) => !l.ok)) return { error: "Too many sign-ups right now. Try again in an hour." };
   const wanted = await getPlan(text(form, "plan"));
+  const buy = Boolean(wanted?.visible && wanted.priceInr && (await canPayOnline()));
   try {
     const account = await createAccount(input);
     await audit(account.email, "Signed up");
-    if (wanted?.visible && wanted.id !== account.planId) await requestPlan(account.id, wanted.id);
+    if (!buy && wanted?.visible && wanted.id !== account.planId) await requestPlan(account.id, wanted.id);
     if (emailReady()) await sendVerifyLink(account.email, await issueToken(account.id, "verify"));
     await startSession(account.id);
   } catch (error) {
     if (error instanceof PortalError) return error.field ? { fields: { [error.field]: error.message } } : { error: error.message };
     throw error;
   }
-  redirect("/portal");
+  redirect(buy ? `/portal/checkout?plan=${wanted!.id}` : "/portal");
 }
 
 export async function login(_: AuthState, form: FormData): Promise<AuthState> {

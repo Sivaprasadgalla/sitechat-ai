@@ -17,7 +17,8 @@ const LINKS = [
 
 /** A side menu on wide screens and a bottom bar on phones, always with words beside the icons. */
 export function PortalNav() {
-  const path = usePathname();
+  const here = usePathname();
+  const path = here === "/portal/checkout" ? "/portal/plan" : here;
   return (
     <nav aria-label="Portal" className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:static lg:border-0 lg:bg-transparent">
       <ul className="flex justify-around lg:flex-col lg:gap-1">

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { addWebsite, changePassword, choosePlan, deleteAccount, editWebsite, newKey, removeWebsite } from "@/app/portal/actions";
+import { addWebsite, cancelPayments, changePassword, choosePlan, deleteAccount, editWebsite, newKey, removeWebsite } from "@/app/portal/actions";
 import { SubmitForm } from "@/components/submit-form";
 import { Confirm } from "./confirm";
 import { Notice, TextField } from "./fields";
@@ -154,6 +154,17 @@ export function PlanButton({ planId, name, requested }: { planId: string; name: 
   );
 }
 
+export function CancelPayments({ planName, until }: { planName: string; until: string | null }) {
+  const [state, action, pending] = useActionState(cancelPayments, {});
+  const [open, setOpen] = useState(false);
+  return (
+    <Confirm open={open} onOpenChange={setOpen} cancel="Keep my plan" title="Cancel monthly payments?" trigger={<button className="btn btn-plain bg-white">Cancel monthly payments</button>}
+      note={until ? `You won’t be charged again. ${planName} stays on until ${until}, then your account moves to Free.` : "You won’t be charged again. Your account moves to Free now, because the last payment did not go through."}>
+      <form action={action}>{state.error && <div className="mb-3"><Notice tone="bad">{state.error}</Notice></div>}<button className="btn btn-bad" disabled={pending}>{pending ? "Cancelling…" : "Cancel payments"}</button></form>
+    </Confirm>
+  );
+}
+
 export function PasswordChange() {
   const [state, action, pending] = useActionState(changePassword, {});
   return (
@@ -170,7 +181,7 @@ export function DeleteAccount() {
   const [state, action, pending] = useActionState(deleteAccount, {});
   const [open, setOpen] = useState(false);
   return (
-    <Confirm open={open} onOpenChange={setOpen} cancel="Keep my account" title="Delete your account?" note="This deletes your account, websites, licence keys and usage history. The chat stops on all your websites. It can’t be undone."
+    <Confirm open={open} onOpenChange={setOpen} cancel="Keep my account" title="Delete your account?" note="This deletes your account, websites, licence keys and usage history. The chat stops on all your websites. Any monthly payment is cancelled, without a refund for the days left. It can’t be undone."
       trigger={<button type="button" className="btn btn-plain text-bad">Delete my account</button>}>
       <SubmitForm action={action} noValidate className="w-full space-y-5">
         {state.error && <Notice tone="bad">{state.error}</Notice>}

@@ -11,6 +11,9 @@ import { POST as answer } from "@/app/api/v1/answer/route";
 import { POST as activate } from "@/app/api/v1/activate/route";
 import { GET as status } from "@/app/api/v1/status/route";
 
+vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
+
 let db: Db;
 beforeAll(async () => {
   process.env.APP_SECRET = "test-secret-that-is-long-enough-123456";

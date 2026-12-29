@@ -8,7 +8,7 @@ export default async function Plans() {
   await requireAdmin();
   return (
     <>
-      <PageHead title="Plans" note="Shown on your pricing page. New limits apply when you next set someone’s plan, not to people already on it." />
+      <PageHead title="Plans" note="Shown on your pricing page. New limits apply when you next set someone’s plan, not to people already on it. People paying online keep their old price." />
       <div className="space-y-5">{(await listPlans(true)).map((plan) => <PlanForm key={plan.id} plan={plan} />)}</div>
     </>
   );

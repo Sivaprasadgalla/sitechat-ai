@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import { getDb } from "@/db";
-import { accounts, clients, plans, type Client } from "@/db/schema";
+import { accounts, clients, plans, subscriptions, type Client } from "@/db/schema";
+import { refreshOverdue } from "./billing";
 import { sha256 } from "./crypto";
 import { normalizeDomain } from "./domains";
 import { AiError } from "./gemini";
@@ -23,10 +24,11 @@ export async function authenticate(request: Request): Promise<Client & { free: b
   const db = await getDb();
   const [row] = key
     ? await db
-        .select({ client: clients, accountActive: accounts.active, price: plans.priceInr })
+        .select({ client: clients, accountActive: accounts.active, price: plans.priceInr, paying: subscriptions })
         .from(clients)
         .leftJoin(accounts, eq(accounts.id, clients.accountId))
         .leftJoin(plans, eq(plans.id, accounts.planId))
+        .leftJoin(subscriptions, eq(subscriptions.id, accounts.subscriptionId))
         .where(eq(clients.licenseHash, sha256(key)))
     : [];
   if (!row) {
@@ -40,6 +42,7 @@ export async function authenticate(request: Request): Promise<Client & { free: b
   const domain = normalizeDomain(request.headers.get("x-sitechat-site") ?? "");
   if (!domain || !client.domains.includes(domain))
     throw new ApiError(403, "domain_mismatch", `This licence is not registered for ${domain ?? "this site"}.`);
+  await refreshOverdue(row.paying);
   return { ...client, free: row.price === 0 };
 }
 

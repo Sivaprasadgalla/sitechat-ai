@@ -13,6 +13,10 @@ function safeEqual(a: Buffer, b: Buffer) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/** Checks a hex HMAC-SHA256 signature without leaking how much of it matched. */
+export const validHmac = (message: string, signature: string, secret: string) =>
+  safeEqual(createHmac("sha256", secret).update(message).digest(), Buffer.from(/^[0-9a-f]{64}$/i.test(signature) ? signature : "", "hex"));
+
 const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const derive = (password: string, salt: Buffer) =>
   new Promise<Buffer>((resolve, reject) =>

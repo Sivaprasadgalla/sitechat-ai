@@ -1,5 +1,5 @@
 "use client";
-import { Building2, ChevronDown, CreditCard, ExternalLink, History, LayoutDashboard, LogOut, Menu, Settings, Users } from "lucide-react";
+import { Building2, ChevronDown, CreditCard, ExternalLink, History, LayoutDashboard, IndianRupee, LogOut, Menu, Settings, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 const GROUPS = [
   { title: "", links: [{ href: "/admin", label: "Overview", icon: LayoutDashboard }] },
-  { title: "Customers", links: [{ href: "/admin/clients", label: "Clients", icon: Building2 }, { href: "/admin/accounts", label: "Sign-ups", icon: Users }, { href: "/admin/plans", label: "Plans", icon: CreditCard }] },
+  { title: "Customers", links: [{ href: "/admin/clients", label: "Clients", icon: Building2 }, { href: "/admin/accounts", label: "Sign-ups", icon: Users }, { href: "/admin/plans", label: "Plans", icon: CreditCard }, { href: "/admin/payments", label: "Payments", icon: IndianRupee }] },
   { title: "System", links: [{ href: "/admin/activity", label: "Activity", icon: History }, { href: "/admin/settings", label: "Settings", icon: Settings }] },
 ];
 

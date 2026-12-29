@@ -1,6 +1,6 @@
-import { and, arrayOverlaps, asc, eq, gt, isNotNull, isNull, lt, ne } from "drizzle-orm";
+import { and, arrayOverlaps, asc, eq, gt, inArray, isNotNull, isNull, lt, ne } from "drizzle-orm";
 import { getDb } from "@/db";
-import { accountSessions, accountTokens, accounts, clients, plans, usageDaily, type Account } from "@/db/schema";
+import { accountSessions, accountTokens, accounts, clients, plans, subscriptions, usageDaily, type Account, type Plan } from "@/db/schema";
 import { newLicense } from "./clients";
 import { hashPassword, randomToken, sha256 } from "./crypto";
 import { parseDomains } from "./domains";
@@ -114,23 +114,50 @@ export async function removeSite(accountId: string, id: string) {
   // A website an admin has paused stays, or removing and adding it again would undo the pause.
   if (!(await getSite(accountId, id))?.active) return false;
   const { key: _unused, ...license } = newLicense();
-  await (await getDb())
-    .update(clients).set({ ...license, active: false, removedAt: new Date(), geminiKeyEncrypted: null })
-    .where(and(eq(clients.id, id), eq(clients.accountId, accountId)));
-  return true;
-}
-
-/** Moves an account to a plan and gives every website its limits. */
-export async function applyPlan(accountId: string, planId: string) {
   const db = await getDb();
   await db.transaction(async (tx) => {
     await tx.select({ id: accounts.id }).from(accounts).where(eq(accounts.id, accountId)).for("update");
+    await tx
+      .update(clients).set({ ...license, active: false, removedAt: new Date(), geminiKeyEncrypted: null })
+      .where(and(eq(clients.id, id), eq(clients.accountId, accountId)));
+    // A website that was over the plan's limit may fit now.
+    const [plan] = await tx.select({ plan: plans }).from(accounts).innerJoin(plans, eq(plans.id, accounts.planId)).where(eq(accounts.id, accountId));
+    if (plan) await setLimits(tx, accountId, plan.plan);
+  });
+  return true;
+}
+
+type Tx = Parameters<Parameters<Awaited<ReturnType<typeof getDb>>["transaction"]>[0]>[0];
+export const LIVE = ["active", "pending"];
+
+/** Gives websites the plan's limits. The oldest come first; any beyond the plan's number get no questions. */
+async function setLimits(tx: Tx, accountId: string, plan: Plan) {
+  const sites = await tx.select({ id: clients.id }).from(clients).where(and(eq(clients.accountId, accountId), isNull(clients.removedAt))).orderBy(asc(clients.createdAt), asc(clients.id));
+  const [covered, over] = [sites.slice(0, plan.maxSites), sites.slice(plan.maxSites)].map((list) => list.map((s) => s.id));
+  if (covered!.length) await tx.update(clients).set({ monthlyLimit: plan.monthlyQuestions, perMinuteLimit: plan.perMinuteLimit }).where(inArray(clients.id, covered!));
+  if (over!.length) await tx.update(clients).set({ monthlyLimit: 0 }).where(inArray(clients.id, over!));
+}
+
+/** Puts an account on a plan inside a transaction that already holds its lock. */
+export async function movePlan(tx: Tx, accountId: string, planId: string, subscriptionId: string | null) {
+  const [plan] = await tx.select().from(plans).where(eq(plans.id, planId));
+  if (!plan) throw new PortalError("This plan no longer exists.");
+  await tx.update(accounts).set({ planId, subscriptionId, requestedPlanId: null, requestedAt: null }).where(eq(accounts.id, accountId));
+  await setLimits(tx, accountId, plan);
+}
+
+/** An admin moves an account to a plan, for example after a bank transfer. */
+export async function applyPlan(accountId: string, planId: string) {
+  const db = await getDb();
+  await db.transaction(async (tx) => {
+    const [account] = await tx.select().from(accounts).where(eq(accounts.id, accountId)).for("update");
     const [plan] = await tx.select().from(plans).where(eq(plans.id, planId));
     if (!plan) throw new PortalError("This plan no longer exists.");
+    const [paying] = account?.subscriptionId ? await tx.select().from(subscriptions).where(eq(subscriptions.id, account.subscriptionId)) : [];
+    if (paying && !paying.cancelAtEnd && LIVE.includes(paying.status)) throw new PortalError("This account pays online every month. Stop its monthly payments first.");
     const sites = await tx.select({ id: clients.id }).from(clients).where(and(eq(clients.accountId, accountId), isNull(clients.removedAt)));
     if (sites.length > plan.maxSites) throw new PortalError(`This account has ${sites.length} websites. The ${plan.name} plan covers ${plan.maxSites}.`);
-    await tx.update(accounts).set({ planId, requestedPlanId: null, requestedAt: null }).where(eq(accounts.id, accountId));
-    await tx.update(clients).set({ monthlyLimit: plan.monthlyQuestions, perMinuteLimit: plan.perMinuteLimit }).where(eq(clients.accountId, accountId));
+    await movePlan(tx, accountId, planId, null);
   });
 }
 
@@ -184,10 +211,10 @@ export async function resetPassword(token: string, password: string) {
 export async function listAccounts() {
   const db = await getDb();
   const [rows, sites] = await Promise.all([
-    db.select({ account: accounts, plan: plans }).from(accounts).innerJoin(plans, eq(plans.id, accounts.planId)),
+    db.select({ account: accounts, plan: plans, paying: subscriptions }).from(accounts).innerJoin(plans, eq(plans.id, accounts.planId)).leftJoin(subscriptions, eq(subscriptions.id, accounts.subscriptionId)),
     db.select({ accountId: clients.accountId }).from(clients).where(and(isNotNull(clients.accountId), isNull(clients.removedAt))),
   ]);
   return rows
-    .map(({ account, plan }) => ({ ...account, plan, sites: sites.filter((s) => s.accountId === account.id).length }))
+    .map(({ account, plan, paying }) => ({ ...account, plan, paying, sites: sites.filter((s) => s.accountId === account.id).length }))
     .sort((a, b) => Number(Boolean(b.requestedAt)) - Number(Boolean(a.requestedAt)) || b.createdAt.getTime() - a.createdAt.getTime());
 }

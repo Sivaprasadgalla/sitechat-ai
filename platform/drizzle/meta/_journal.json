@@ -15,6 +15,13 @@
       "when": 1798479830553,
       "tag": "0001_accounts_and_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798506036812,
+      "tag": "0002_payments",
+      "breakpoints": true
     }
   ]
 }

@@ -7,6 +7,7 @@ import { accountSessions, accounts } from "@/db/schema";
 import { requireAccount, signOutAccount } from "@/lib/account-auth";
 import { PortalError, addSite, passwordProblem, removeSite, replaceSiteKey, requestPlan, updateSite } from "@/lib/accounts";
 import { audit } from "@/lib/auth";
+import { confirmCheckout, getSubscription, keyId, startCheckout, stopAllPayments, stopPayments, syncSubscription } from "@/lib/billing";
 import { hashPassword, verifyPassword } from "@/lib/crypto";
 import { hit } from "@/lib/limits";
 
@@ -80,6 +81,48 @@ export async function choosePlan(planId: string | null, _: PortalState): Promise
   });
 }
 
+export type CheckoutStart = { error: string } | { key: string; subscriptionId: string };
+
+export async function beginCheckout(planId: string): Promise<CheckoutStart> {
+  const account = await requireAccount();
+  try {
+    if (!(await hit(`checkout:${account.id}`, 15, 3600)).ok) throw new PortalError("Too many attempts. Try again in an hour.");
+    const { subscriptionId } = await startCheckout(account, planId);
+    return { key: keyId(), subscriptionId };
+  } catch (error) {
+    if (error instanceof PortalError) return { error: error.message };
+    throw error;
+  }
+}
+
+export async function finishCheckout(subscriptionId: string, paymentId: string, signature: string): Promise<{ error?: string; active: boolean }> {
+  const account = await requireAccount();
+  try {
+    return { active: await confirmCheckout(account.id, String(subscriptionId), String(paymentId), String(signature)) };
+  } catch (error) {
+    if (error instanceof PortalError) return { error: error.message, active: false };
+    throw error;
+  }
+}
+
+/** Asked every few seconds after paying, until the charge is through. */
+export async function checkoutActive(subscriptionId: string): Promise<boolean> {
+  const account = await requireAccount();
+  const row = await getSubscription(String(subscriptionId));
+  if (row?.accountId !== account.id) return false;
+  if (row.status === "active" || !(await hit(`checkout-wait:${account.id}`, 60, 600)).ok) return row.status === "active";
+  return (await syncSubscription(row.id).catch(() => null)) === "active";
+}
+
+export async function cancelPayments(_: PortalState): Promise<PortalState> {
+  const account = await requireAccount();
+  return attempt(async () => {
+    await stopPayments(account.id);
+    await audit(account.email, "Cancelled monthly payments");
+    return { done: "Monthly payments cancelled." };
+  });
+}
+
 async function checkPassword(accountId: string, password: string) {
   if (!(await hit(`account-password:${accountId}`, 10, 900)).ok) throw new PortalError("Too many attempts. Wait 15 minutes and try again.");
   const [row] = await (await getDb()).select({ hash: accounts.passwordHash }).from(accounts).where(eq(accounts.id, accountId));
@@ -106,6 +149,7 @@ export async function deleteAccount(_: PortalState, form: FormData): Promise<Por
   const account = await requireAccount();
   const result = await attempt(async () => {
     await checkPassword(account.id, String(form.get("current") ?? "").slice(0, 200));
+    await stopAllPayments(account.id);
     await signOutAccount();
     await (await getDb()).delete(accounts).where(eq(accounts.id, account.id));
     await audit("(deleted account)", "Deleted their account in portal");

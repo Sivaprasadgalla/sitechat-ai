@@ -4,7 +4,7 @@ import type { Plan } from "@/db/schema";
 import { priceLabel } from "@/lib/plans";
 
 export const PlanPrice = ({ plan }: { plan: Plan }) => (
-  <p className="mt-4"><span className="display text-4xl font-bold">{priceLabel(plan)}</span>{Boolean(plan.priceInr) && <span className="text-soft"> a month</span>}</p>
+  <p className="mt-4"><span className="display text-4xl font-bold">{priceLabel(plan)}</span>{Boolean(plan.priceInr) && <span> a month</span>}</p>
 );
 
 export function PlanFacts({ plan }: { plan: Plan }) {
