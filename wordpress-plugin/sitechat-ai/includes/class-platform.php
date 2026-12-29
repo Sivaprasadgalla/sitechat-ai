@@ -29,7 +29,7 @@ final class Platform {
 					'Content-Type'    => 'application/json',
 					'X-SiteChat-Site' => home_url(),
 				),
-				'body'        => null === $body ? null : wp_json_encode( $body ),
+				'body'        => null === $body ? null : wp_json_encode( $body, JSON_UNESCAPED_UNICODE ),
 			)
 		);
 		if ( is_wp_error( $response ) ) {

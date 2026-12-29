@@ -113,7 +113,8 @@ final class Chat {
 		if ( 'smalltalk' === $kind ) {
 			return self::send( $request, $question, self::text( $found['reply'] ), true, array(), false );
 		}
-		$rows = Search::find( isset( $found['terms'] ) ? array_filter( (array) $found['terms'], 'is_string' ) : array() );
+		$terms = isset( $found['terms'] ) ? array_filter( (array) $found['terms'], 'is_string' ) : array();
+		$rows  = Search::find( $terms, $question );
 		if ( 'about' === $kind ) {
 			$seen = wp_list_pluck( $rows, 'id' );
 			foreach ( Search::about() as $row ) {
@@ -121,6 +122,15 @@ final class Chat {
 					$rows[] = $row;
 				}
 			}
+		}
+		$list = Woo::active() ? Woo::listing( $question, $terms ) : null;
+		if ( $list ) {
+			// The best page matches stay first, for questions such as "is delivery free above 999?".
+			$merged = array();
+			foreach ( array_merge( array_slice( $rows, 0, 4 ), Search::shop( $terms, $question, $list ), array_slice( $rows, 4 ) ) as $row ) {
+				$merged[ $row->id ] = $row;
+			}
+			$rows = array_slice( array_values( $merged ), 0, 10 ); // The platform accepts 10 sections.
 		}
 		if ( ! $rows ) {
 			return self::send( $request, $question, $fallback, false, array(), true );
@@ -140,6 +150,10 @@ final class Chat {
 				'text'    => mb_substr( $row->content, 0, 4000 ),
 				'live'    => $live[ $id ],
 			);
+		}
+		// The platform refuses requests over 64 KB. Long pages in Hindi and similar scripts can reach that.
+		while ( count( $sections ) > 1 && strlen( wp_json_encode( array( $common, $set['instructions'], $sections ), JSON_UNESCAPED_UNICODE ) ) > 60000 ) {
+			array_pop( $sections );
 		}
 		$answer = Platform::request(
 			'POST',

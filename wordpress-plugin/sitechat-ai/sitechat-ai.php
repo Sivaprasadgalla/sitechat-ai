@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       SiteChat AI
  * Description:       Answers visitors' questions from your own pages, products and custom fields, with links to the source.
- * Version:           1.0.0
+ * Version:           1.1.0
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            SiteChat AI
@@ -15,7 +15,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'SITECHAT_VERSION', '1.0.0' );
+define( 'SITECHAT_VERSION', '1.1.0' );
 define( 'SITECHAT_FILE', __FILE__ );
 define( 'SITECHAT_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SITECHAT_DEFAULT_PLATFORM', 'http://localhost:3100' ); // Replaced by scripts/build-plugin.sh.

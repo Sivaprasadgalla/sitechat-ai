@@ -4,7 +4,7 @@ Tags: chatbot, ai, woocommerce, support, search
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -39,6 +39,11 @@ Visitor IP addresses are not sent. Google's terms: https://ai.google.dev/gemini-
 4. Test the chat on the Overview page, then turn it on.
 
 == Changelog ==
+
+= 1.1.0 =
+* Answers questions about the whole shop, such as what is on sale, what is sold out, the cheapest products or gifts under a price.
+* Finds more of what a visitor asks about, including two topics in one question.
+* Handles long pages in Hindi and similar scripts.
 
 = 1.0.0 =
 * First release.

@@ -13,6 +13,7 @@ use SiteChat\Reader;
 use SiteChat\Search;
 use SiteChat\Settings;
 use SiteChat\Widget;
+use SiteChat\Woo;
 
 $failed = 0;
 $passed = 0;
@@ -61,6 +62,18 @@ $phrase = $make( array( 'post_title' => 'Teal Porcelain Goblet', 'post_content' 
 Indexer::index( $phrase );
 $check( 'finds a phrase with a word in between', in_array( (string) $phrase, wp_list_pluck( Search::find( array( 'teal goblet' ) ), 'post_id' ), true ) );
 $check( 'ignores parts of words', ! Search::find( array( 'brafish' ) ) );
+$check( "never answers from the visitor's words alone", ! Search::find( array( 'xylophone' ), 'zebrafish xylophone' ) );
+$tank = array();
+for ( $i = 0; $i < 9; $i++ ) {
+	$tank[] = $make( array( 'post_title' => "Narwhal tank $i", 'post_content' => 'narwhal narwhal narwhal' ) );
+	Indexer::index( end( $tank ) );
+}
+$ferry = $make( array( 'post_title' => 'Travel', 'post_content' => 'The ferry leaves from Quixport.' ) );
+Indexer::index( $ferry );
+$found = wp_list_pluck( Search::find( array( 'narwhal' ), 'narwhal trips from quixport' ), 'post_id' );
+$check( 'adds the second topic of a question', in_array( (string) $ferry, $found, true ) && count( $found ) <= Search::LIMIT + 3, $found );
+$found = wp_list_pluck( Search::find( array( 'narwhal' ), '', array( $tank[8] ) ), 'post_id' );
+$check( 'searches only the given posts', array( (string) $tank[8] ) === $found, $found );
 $check( 'treats wildcards as text', ! Search::find( array( '%', '_' ) ), Search::find( array( '%', '_' ) ) );
 $check( 'is safe with quotes', array() === Search::find( array( "x' OR 1=1 --" ) ) );
 wp_update_post( array( 'ID' => $id, 'post_status' => 'draft' ) );
@@ -108,10 +121,67 @@ if ( function_exists( 'acf_add_local_field_group' ) && post_type_exists( 'proper
 }
 $check( 'ACF links only to public items', '' === ACF::format( $f( 'link', 'relationship' ), array( $stale ) ) );
 
+/* Shop-wide questions */
+$shop = Woo::active();
+if ( $shop ) {
+	$rupees = function () {
+		return 'INR';
+	};
+	add_filter( 'woocommerce_currency', $rupees );
+	$ranges = array(
+		'gifts under 500'                 => array( null, 500.0 ),
+		'anything below ₹1,500?'          => array( null, 1500.0 ),
+		'500 se kam mein kya hai'         => array( null, 500.0 ),
+		'५०० रुपये से कम'                 => array( null, 500.0 ),
+		'mugs over rs 2k'                 => array( 2000.0, null ),
+		'between 300 and 800'             => array( 300.0, 800.0 ),
+		'₹800 to ₹300'                    => array( 300.0, 800.0 ),
+		'gifts under $20'                 => null,
+		'delivered within 3 days?'        => null,
+		'within 5 to 8 days'              => null,
+		'do you have 3 mugs'              => null,
+		'is it under 500 ml'              => null,
+		'what are your opening hours'     => null,
+	);
+	foreach ( $ranges as $text => $range ) {
+		$check( "price limit: $text", Woo::price_range( $text ) === $range, Woo::price_range( $text ) );
+	}
+	$product = function ( $name, $price, $more = array() ) use ( &$made ) {
+		$item = new WC_Product_Simple();
+		$item->set_props( array_merge( array( 'name' => $name, 'regular_price' => $price, 'status' => 'publish' ), $more ) );
+		$made[] = $item->save();
+		Indexer::index( $item->get_id() );
+		return $item->get_id();
+	};
+	$cheap  = $product( 'Okapi Pin', '0.02' );
+	$sale   = $product( 'Okapi Mug', '0.09', array( 'sale_price' => '0.05' ) );
+	$gone   = $product( 'Okapi Lamp', '0.07', array( 'stock_status' => 'outofstock' ) );
+	$draft  = $product( 'Okapi Draft', '0.03', array( 'status' => 'draft' ) );
+	$locked = $product( 'Okapi Locked', '0.03' );
+	$wpdb->update( $wpdb->posts, array( 'post_password' => 'x' ), array( 'ID' => $locked ) ); // Bypasses the save hooks on purpose.
+	clean_post_cache( $locked );
+	delete_transient( 'wc_products_onsale' );
+	$check( 'leaves ordinary questions alone', null === Woo::listing( 'Is the mug dishwasher safe?', array( 'mug' ) ) );
+	$list = Woo::listing( 'what is under ₹0.08?', array() );
+	$check( 'lists products by price', ! array_diff( array( $cheap, $sale, $gone ), $list['ids'] ), $list );
+	$check( 'never lists hidden products', ! array_intersect( array( $draft, $locked ), $list['ids'] ) && false === strpos( $list['text'], 'Locked' ), $list );
+	$check( 'marks sold out products', (bool) preg_match( '/Okapi Lamp: [^\n]*, out of stock/', $list['text'] ), $list['text'] );
+	$list = Woo::listing( 'What is on sale?', array() );
+	$check( 'lists the sale', in_array( $sale, $list['ids'], true ) && ! array_intersect( array( $cheap, $gone ), $list['ids'] ), $list );
+	$list = Woo::listing( 'kya hai', array( 'out of stock' ) );
+	$check( 'lists sold out products', in_array( $gone, $list['ids'], true ) && ! array_intersect( array( $cheap, $sale ), $list['ids'] ), $list );
+	$list = Woo::listing( 'sabse sasta kya hai?', array() );
+	$check( 'puts the cheapest first', $cheap === $list['ids'][0], $list );
+	$list = Woo::listing( 'anything under ₹0.01?', array() );
+	$check( 'says when nothing fits', ! $list['ids'] && false !== strpos( $list['text'], 'there are no products' ) && false !== strpos( $list['text'], 'Okapi Pin' ), $list );
+	$check( 'gives the empty list to the AI', 1 === count( Search::shop( array(), '', $list ) ) );
+}
+
 /* Chat endpoint, with a stand-in for the platform */
+$words = array( 'pangolin' );
 $sent = array();
 $mode = 'ok';
-$mock = function ( $pre, $args, $url ) use ( &$sent, &$mode ) {
+$mock = function ( $pre, $args, $url ) use ( &$sent, &$mode, &$words ) {
 	if ( 0 !== strpos( $url, 'https://platform.test/' ) ) {
 		return $pre;
 	}
@@ -123,7 +193,7 @@ $mock = function ( $pre, $args, $url ) use ( &$sent, &$mode ) {
 		return array( 'response' => array( 'code' => 429 ), 'body' => '{"error":{"code":"quota_exceeded","message":"Limit used up"}}', 'headers' => array() );
 	}
 	$body = strpos( $url, 'search-terms' )
-		? array( 'kind' => 'question', 'terms' => array( 'none' === $mode ? 'xylophone' : 'pangolin' ), 'reply' => 'Not found here.', 'turn' => 't' )
+		? array( 'kind' => 'question', 'terms' => 'none' === $mode ? array( 'xylophone' ) : $words, 'reply' => 'Not found here.', 'turn' => 't' )
 		: array( 'answered' => true, 'answer' => 'Open at **nine**. See [this](https://evil.example/a) or https://evil.example/b <img src=x onerror=alert(1)>', 'used' => array( 1, 77 ) );
 	return array( 'response' => array( 'code' => 200 ), 'body' => wp_json_encode( $body ), 'headers' => array() );
 };
@@ -146,8 +216,29 @@ $check( 'answers with a source', 200 === $reply->get_status() && 1 === count( $d
 $check( 'removes foreign links and code', false === strpos( $data['reply'], 'evil' ) && false === strpos( $data['reply'], '<' ), $data['reply'] );
 $check( 'keeps the visitor IP private', false === strpos( wp_json_encode( $sent ), '203.0.113.9' ) );
 $check( 'stores the chat when allowed', 'When does it open?' === $wpdb->get_var( 'SELECT question FROM ' . DB::table( 'chats' ) . ' ORDER BY id DESC LIMIT 1' ) );
-$mode = 'none';
-$sent = array();
+for ( $i = 0; $i < 9; $i++ ) {
+	Indexer::index( $make( array( 'post_title' => "पैंगोलिन $i " . str_repeat( '🐾', 170 ), 'post_content' => str_repeat( 'पैंगोलिन ' . str_repeat( '🐾', 50 ) . ' ', 80 ) ) ) );
+}
+$words = array( 'पैंगोलिन' );
+$sent  = array();
+update_option( Settings::OPTION, array_merge( Settings::all(), array( 'instructions' => str_repeat( '🐾', 1000 ) ) ) );
+$past  = array_fill( 0, 6, array( 'role' => 'user', 'text' => str_repeat( '🐾', 1000 ) ) );
+$check( 'answers when everything is long', 200 === $ask( 'पैंगोलिन घर कब खुलता है?', array( 'history' => $past ) )->get_status() );
+update_option( Settings::OPTION, array_merge( Settings::all(), array( 'instructions' => '' ) ) );
+$size  = strlen( $sent[1][1]['body'] );
+$check( 'stays under the 64 KB limit', $size > 50000 && $size <= 64000, $size );
+if ( $shop ) {
+	$words = array( 'okapi' );
+	$sent  = array();
+	$data  = $ask( 'okapi under ₹0.08?' )->get_data();
+	$parts = json_decode( $sent[1][1]['body'], true )['sections'];
+	$check( 'sends the shop list with at most 10 sections', count( $parts ) <= 10 && 1 === count( preg_grep( '/^Checked in the shop just now/', wp_list_pluck( $parts, 'text' ) ) ), $parts );
+	$check( 'keeps section ids in order', range( 1, count( $parts ) ) === wp_list_pluck( $parts, 'id' ) );
+	remove_filter( 'woocommerce_currency', $rupees );
+}
+$words = array( 'pangolin' );
+$mode  = 'none';
+$sent  = array();
 $data = $ask( 'Anything about xylophones?' )->get_data();
 $check( 'falls back without a second AI call', false === $data['answered'] && 'Not found here.' === $data['reply'] && $data['contact'] && 1 === count( $sent ), $data );
 $mode = 'down';
@@ -179,7 +270,7 @@ remove_filter( 'pre_http_request', $mock, 10 );
 foreach ( $made as $id ) {
 	wp_delete_post( $id, true );
 }
-$wpdb->query( 'DELETE FROM ' . DB::table( 'chats' ) . " WHERE question IN ('When does it open?','Anything about xylophones?','pangolin?')" ); // phpcs:ignore
+$wpdb->query( 'DELETE FROM ' . DB::table( 'chats' ) . " WHERE question IN ('When does it open?','Anything about xylophones?','pangolin?','पैंगोलिन घर कब खुलता है?','okapi under ₹0.08?')" ); // phpcs:ignore
 if ( false === $before ) {
 	delete_option( Settings::OPTION );
 } else {
